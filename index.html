@@ -594,9 +594,8 @@
         <div class="field">
           <label for="end-outcome">How did this take end?</label>
           <select id="end-outcome">
-            <option value="finished">Finished — not on Frame.io yet</option>
-            <option value="ready_to_upload">Ready to upload — uploaded to Frame.io</option>
-            <option value="in_progress">Still in progress</option>
+            <option value="finished">Finished</option>
+            <option value="waiting_vfx">Waiting VFX</option>
             <option value="resume_later">Resume later</option>
             <option value="other">Something else…</option>
           </select>
@@ -2957,7 +2956,8 @@
 
   var OUTCOME_SHEET_STATUS = {
     finished: 'Done',
-    ready_to_upload: 'Ready to upload',
+    waiting_vfx: 'Waiting VFX',
+    ready_to_upload: 'Ready to upload',   // older takes only
     in_progress: 'In progress',
     resume_later: 'Resume later',
     other: 'Other'
@@ -2982,6 +2982,9 @@
     if(outcome === 'resume_later'){
       label.textContent = 'Why are you pausing it? (optional)';
       input.placeholder = 'e.g. waiting on VO files, client feedback needed';
+    } else if(outcome === 'waiting_vfx'){
+      label.textContent = 'What is waiting for VFX? (optional)';
+      input.placeholder = 'e.g. shots 3–5 need VFX';
     } else if(outcome === 'other'){
       label.textContent = 'What happened? (required)';
       input.placeholder = 'Describe the status in a few words';
@@ -2996,7 +2999,7 @@
     if(!state.activeTake) return;
     state.holdMode = false;
     document.getElementById('end-error').textContent = '';
-    document.getElementById('end-outcome').value = linkRequired() ? 'ready_to_upload' : 'finished';
+    document.getElementById('end-outcome').value = 'finished';
     document.getElementById('end-note').value = '';
     var ap = activePlan();
     document.getElementById('end-link').value = (ap && ap.videoLink) || '';
@@ -3149,11 +3152,20 @@
       resumedFromHold: true,
       location: todayLocation()
     };
+    // the held work's task (if it came from a plan): link the take to it, so finishing closes the task and updates the sheet
+    var heldPlan = Object.keys(state.plans).map(function(k){ return state.plans[k]; }).filter(function(p){
+      return p.editor === editor && p.status === 'todo' && p.video === video && (!stage || p.stage === stage);
+    }).sort(function(a, b2){ return (b2.heldReason ? 1 : 0) - (a.heldReason ? 1 : 0); })[0];
+    if(heldPlan){ take.planId = heldPlan.id; }
 
     withRetry(function(){ return setActiveTakeDoc(editor, take); }).then(function(res){
       if(res && res.error){
         errEl.textContent = "Couldn't resume — check your connection and try again.";
         return;
+      }
+      if(heldPlan){
+        var rp = { sheetStatus: 'In progress', heldReason: '', syncPending: true, updatedAt: new Date().toISOString(), updatedBy: 'app' };
+        patchPlanDoc(heldPlan.id, rp).then(function(){ Object.assign(heldPlan, rp); });
       }
       state.allActiveTakes[editor] = take;
       state.activeTake = take;
