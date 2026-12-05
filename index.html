@@ -429,6 +429,8 @@
   .tr-arr-ctl button{width:30px;height:30px;border-radius:8px;border:2px solid var(--navy);background:#FFC700;font-weight:800;cursor:pointer;}
   .tr-arr-ctl button:hover{background:var(--indigo);color:#fff;}
   #panel-log #take-active{order:-100;}
+  /* pausing removed */
+  #pause-btn, #pause-banner{display:none !important;}
 </style>
 </head>
 <body>
@@ -1951,6 +1953,7 @@
     document.getElementById('pause-banner').style.display = at.paused ? 'block' : 'none';
     document.getElementById('pause-btn').style.display = at.paused ? 'none' : 'inline-block';
     document.getElementById('pause-reason-input').value = at.pauseReason || '';
+    if(at.paused && state.identity && state.identity.role === 'editor'){ setTimeout(resumeTake, 0); }   // pausing was removed
     tickTimer();
     if(state.timerInterval){ clearInterval(state.timerInterval); }
     state.timerInterval = setInterval(tickTimer, 1000);
@@ -3015,12 +3018,8 @@
     document.getElementById('end-error').textContent = '';
     document.getElementById('end-outcome').value = 'resume_later';
     document.getElementById('end-note').value = '';
-    state.holdMode = true;
-    updateEndPromptLabels();
-    document.getElementById('end-note-label').textContent = 'Why are you putting it on hold? (required)';
-    document.getElementById('end-prompt').style.display = 'block';
-    document.getElementById('active-take-buttons').style.display = 'none';
-    document.getElementById('end-note').focus();
+    state.holdMode = false;
+    submitEndTake();   // one click: the task stays open and is marked "on hold" (no reason asked)
   }
 
   function hideEndPrompt(){
@@ -3639,14 +3638,14 @@
     var isEditor = state.identity.role === 'editor';
     document.body.classList.toggle('career-no-own', isEditor && !careerCan(1));
     var hadTeam = !!document.querySelector('#tr-tabs [data-tr-tab="team"]');
-    if(isEditor && hadTeam !== careerCan(3)){ buildSections(); }
-    if(isEditor && careerCan(3)){ populateAssignEditorSelect(); sbFill(); }
+    if(isEditor && hadTeam !== careerCan(4)){ buildSections(); }
+    if(isEditor && careerCan(4)){ populateAssignEditorSelect(); sbFill(); }
     renderCareerCard();
   }
   function renderCareerCard(){
     var card = document.getElementById('career-card');
     if(!card){ return; }
-    if(!state.identity || state.identity.role !== 'editor'){ card.style.display = 'none'; return; }
+    card.style.display = 'none'; return;   // "My career" removed from SS Tracker (levels still apply)
     card.style.display = 'block';
     var cfg = careerCfg(), me = state.identity.name, c = (state.career || {})[me] || null, r = c && c.rank != null ? Number(c.rank) : null;
     document.getElementById('career-level').textContent = '· ' + (r == null ? 'not placed yet' : cfg.levels[r].name);
@@ -3717,13 +3716,16 @@
       TR_TABS.manager.forEach(function(t){ panel.appendChild(boxes[t[0]]); });
     }
     var role = state.identity && state.identity.role === 'manager' ? 'manager' : 'editor';
-    var tabs = role === 'editor' && careerCan(3) ? TR_TABS.senior : TR_TABS[role], cur = null;
+    // editors below Team Leader see only "My work" (no My team, Control Room or Arrange)
+    var lead = role === 'manager' || careerCan(4);
+    var tabs = role === 'editor' && careerCan(4) ? TR_TABS.senior : TR_TABS[role], cur = null;
     try { cur = localStorage.getItem('ss_tab_' + role); } catch(e){}
     if(!tabs.some(function(t){ return t[0] === cur; })){ cur = tabs[0][0]; }
     var nav = document.getElementById('tr-tabs');
     nav.innerHTML = tabs.map(function(t){ return '<button type="button" class="tab-btn' + (t[0] === cur ? ' active' : '') + '" data-tr-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('')
-      + '<button type="button" class="tab-btn ext" id="open-control-room-tab">Control Room ↗</button>'
-      + '<button type="button" class="tab-btn ext tr-arr-btn" id="tr-arrange" title="Move the boxes of this page up and down">' + (state.trArrange ? '✓ Done' : '↕ Arrange') + '</button>';
+      + (lead ? '<button type="button" class="tab-btn ext" id="open-control-room-tab">Control Room ↗</button>'
+      + '<button type="button" class="tab-btn ext tr-arr-btn" id="tr-arrange" title="Move the boxes of this page up and down">' + (state.trArrange ? '✓ Done' : '↕ Arrange') + '</button>' : '');
+    nav.style.display = tabs.length > 1 || lead ? '' : 'none';   // a single "My work" tab: no tab bar at all
     showSection(cur);
     applyTrLayout();
   }
