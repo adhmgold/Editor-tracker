@@ -2568,7 +2568,7 @@
     var relevant = allPlans().filter(function(p){
       if(p.status === 'todo'){ return true; }
       if(p.status === 'done'){ return p.doneAt && todayStr(new Date(p.doneAt)) === today; }
-      return p.droppedAt && todayStr(new Date(p.droppedAt)) === today;
+      return false;   // removed tasks don't show at all
     });
     if(relevant.length === 0){
       wrap.innerHTML = '<div class="empty-state">No open plans or tasks right now.</div>';
@@ -2593,7 +2593,7 @@
       var rows = items.map(function(p){
         var live = state.allActiveTakes[name] && state.allActiveTakes[name].planId === p.id
           ? '<span class="plan-flag ok">● working now</span>' : '';
-        var removable = p.status === 'todo' && p.assignedBy && !live ? dropButtonsHtml(p) : '';
+        var removable = p.status !== 'dropped' && !live ? dropButtonsHtml(p) : '';   // a lead can remove any task (the sheet keeps its row)
         return '<div class="plan-row ' + (p.status === 'done' ? 'done' : (p.status === 'dropped' ? 'dropped' : '')) + '">'
           + planPriorityTag(p)
           + '<div class="plan-main"><div class="plan-title">' + escapeHtml(p.video) + '</div>'
@@ -2846,7 +2846,10 @@
 
   function performDropPlan(planId){
     state.confirmDropPlan = null;
-    var patch = { status: 'dropped', droppedAt: new Date().toISOString(), droppedDate: todayStr() };
+    var isLead = state.identity && state.identity.role === 'manager';
+    // removed by a lead: gone from SS Tracker and from the KPI; the sheet keeps the row and never brings the task back
+    var patch = { status: 'dropped', droppedAt: new Date().toISOString(), droppedDate: todayStr(),
+      droppedBy: isLead ? 'lead' : 'editor', removedBy: (state.identity && state.identity.name) || '', syncPending: false };
     withRetry(function(){ return patchPlanDoc(planId, patch); }).then(function(res){
       var errEl = document.getElementById('plan-error');
       if(res && res.error){ errEl.textContent = planErrorText(res.error, 'remove this item'); return; }
